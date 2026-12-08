@@ -32,6 +32,7 @@ const array<string,4> nomes={"nic", "fefabiano", "juam", "neves"};
 bool fim=false, desistiu=false, automatico=false;
 int ocupados=0, picoOcupacao=0, vencedor=-1;
 int pausa=1000;
+int jogador=-1; // escolhido antes de criar as threads; imutavel durante a partida
 constexpr int INTERVALO_BOTS=12000;
 deque<string> historico;
 // Chamado dentro da regiao critica. Apenas o jogador desenha o painel.
@@ -50,11 +51,11 @@ bool ativo(int i){ Guarda g(combate); return !fim && magos[i].vida>0; }
 void painel(){ // chamada sob protecao do semaforo binario ou apos join
     if(!automatico && isatty(STDOUT_FILENO)) cout<<"\033[2J\033[H";
     cout<<"======= MAGIC BATTLE =======\n";
-    for(int i=0;i<4;i++) cout<<i+1<<". "<<left<<setw(12)<<(nomes[i]+(i==0?" (voce)":""))<<" | HP ["<<string(magos[i].vida/10,'#')<<string(10-magos[i].vida/10,'.')<<"] "<<setw(3)<<magos[i].vida<<" | Mana "<<setw(2)<<magos[i].mana<<" | "<<magos[i].estado<<'\n';
+    for(int i=0;i<4;i++) cout<<i+1<<". "<<left<<setw(12)<<(nomes[i]+(i==jogador?" (voce)":""))<<" | HP ["<<string(magos[i].vida/10,'#')<<string(10-magos[i].vida/10,'.')<<"] "<<setw(3)<<magos[i].vida<<" | Mana "<<setw(2)<<magos[i].mana<<" | "<<magos[i].estado<<'\n';
     cout<<"\nCristais ocupados: "<<ocupados<<"/2\n\n--- Ultimos acontecimentos ---\n";
     for(const auto& msg:historico) cout<<msg<<'\n';
-    if(!automatico && !fim && magos[0].vida>0)
-        cout<<"\n1 + alvo: bola de fogo (15 mana / 20 dano)\n2 + alvo: raio (25 mana / 35 dano)\n3: cura (10 mana) | 4: recarga | 5: atualizar | 0: sair\nExemplo: 1 2 ataca fefabiano.\nSua acao > "<<flush;
+    if(!automatico && !fim && jogador>=0 && magos[jogador].vida>0)
+        cout<<"\n1 + alvo: bola de fogo (15 mana / 20 dano)\n2 + alvo: raio (25 mana / 35 dano)\n3: cura (10 mana) | 4: recarga | 5: atualizar | 0: sair\nEscolha o numero de um adversario na lista.\nSua acao > "<<flush;
 }
 void recarregar(int i){
     { Guarda g(combate); if(fim || !magos[i].vida) return; magos[i].estado="Aguardando cristal"; registrar(nomes[i]+" solicita cristal."); }
@@ -81,11 +82,11 @@ void agir(int i,int acao,int alvo){
     Guarda g(combate); // regiao critica
     if(fim || !magos[i].vida) return;
     auto& m=magos[i];
-    if(acao==3){ if(m.mana<10 || m.vida==100){ if(i==0) registrar("Cura indisponivel: mana insuficiente ou vida cheia."); return; } m.mana-=10; m.vida=min(100,m.vida+20); registrar(nomes[i]+" se curou."); return; }
+    if(acao==3){ if(m.mana<10 || m.vida==100){ if(i==jogador) registrar("Cura indisponivel: mana insuficiente ou vida cheia."); return; } m.mana-=10; m.vida=min(100,m.vida+20); registrar(nomes[i]+" se curou."); return; }
     if(acao!=1 && acao!=2) return;
-    if(alvo<0 || alvo>=4 || alvo==i || !magos[alvo].vida){ if(i==0) registrar("Alvo invalido ou eliminado."); return; }
+    if(alvo<0 || alvo>=4 || alvo==i || !magos[alvo].vida){ if(i==jogador) registrar("Alvo invalido ou eliminado."); return; }
     int custo=acao==1?15:25, dano=acao==1?20:35;
-    if(m.mana<custo){ if(i==0) registrar("Mana insuficiente! Use 4 para recarregar."); return; }
+    if(m.mana<custo){ if(i==jogador) registrar("Mana insuficiente! Use 4 para recarregar."); return; }
     m.mana-=custo;
     auto& a=magos[alvo]; a.vida=max(0,a.vida-dano);
     registrar(nomes[i]+" atingiu "+nomes[alvo]+" com "+to_string(dano)+" de dano.");
@@ -96,9 +97,9 @@ void* rotina(void* arg){
     int i=*static_cast<int*>(arg);
     mt19937 rng(1234u+i+(automatico?0u:random_device{}()));
     if(automatico) recarregar(i);
-    else if(i!=0){ for(int t=0;t<INTERVALO_BOTS+i*1500 && ativo(i);t+=100) dormir(100); }
+    else if(i!=jogador){ for(int t=0;t<INTERVALO_BOTS+i*1500 && ativo(i);t+=100) dormir(100); }
     while(ativo(i)){
-        if(i==0 && !automatico){
+        if(i==jogador && !automatico){
             { Guarda g(combate); painel(); }
             string linha;
             while(ativo(i)){
@@ -134,6 +135,20 @@ void* rotina(void* arg){
 int main(int argc,char** argv){
     automatico=argc>1 && string(argv[1])=="--demo";
     if(automatico) pausa=20;
+    else {
+        cout<<"======= MAGIC BATTLE =======\nEscolha seu mago:\n";
+        for(int i=0;i<4;i++) cout<<i+1<<". "<<nomes[i]<<'\n';
+        string linha;
+        while(jogador<0){
+            cout<<"Mago (1-4), 0 para sair > "<<flush;
+            if(!getline(cin,linha)) return 0;
+            istringstream entrada(linha); int escolha; char extra;
+            if(!(entrada>>escolha) || (entrada>>extra) || escolha<0 || escolha>4){ cout<<"Opcao invalida.\n"; continue; }
+            if(escolha==0) return 0;
+            jogador=escolha-1;
+        }
+        cout<<"Voce controla "<<nomes[jogador]<<"!\n";
+    }
     if(sem_init(&cristais,0,2)!=0) return 1;
     if(sem_init(&combate,0,1)!=0){ sem_destroy(&cristais); return 1; }
     array<pthread_t,4> threads{}; array<int,4> ids{0,1,2,3}; int criadas=0;
