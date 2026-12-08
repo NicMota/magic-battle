@@ -13,6 +13,9 @@
 #include <poll.h>
 #include <unistd.h>
 #include <cassert>
+#include <deque>
+#include <sstream>
+#include <iomanip>
 using namespace std;
 
 sem_t cristais, combate;
@@ -29,6 +32,14 @@ const array<string,4> nomes={"nic", "fefabiano", "juam", "neves"};
 bool fim=false, desistiu=false, automatico=false;
 int ocupados=0, picoOcupacao=0, vencedor=-1;
 int pausa=1000;
+constexpr int INTERVALO_BOTS=12000;
+deque<string> historico;
+// Chamado dentro da regiao critica. Apenas o jogador desenha o painel.
+void registrar(const string& msg){
+    historico.push_back(msg);
+    if(historico.size()>6) historico.pop_front();
+    if(automatico) cout<<msg<<'\n';
+}
 void dormir(int ms){ this_thread::sleep_for(chrono::milliseconds(ms)); }
 void verificar(){ // chamada somente com combate adquirido
     int vivos=0, ultimo=-1;
@@ -37,12 +48,16 @@ void verificar(){ // chamada somente com combate adquirido
 }
 bool ativo(int i){ Guarda g(combate); return !fim && magos[i].vida>0; }
 void painel(){ // chamada sob protecao do semaforo binario ou apos join
-    cout<<"\n======= MAGIC BATTLE =======\n";
-    for(int i=0;i<4;i++) cout<<i+1<<". "<<nomes[i]<<" | HP ["<<string(magos[i].vida/10,'#')<<string(10-magos[i].vida/10,'.')<<"] "<<magos[i].vida<<" | Mana "<<magos[i].mana<<" | "<<magos[i].estado<<'\n';
-    cout<<"Cristais ocupados: "<<ocupados<<"/2\n";
+    if(!automatico && isatty(STDOUT_FILENO)) cout<<"\033[2J\033[H";
+    cout<<"======= MAGIC BATTLE =======\n";
+    for(int i=0;i<4;i++) cout<<i+1<<". "<<left<<setw(12)<<(nomes[i]+(i==0?" (voce)":""))<<" | HP ["<<string(magos[i].vida/10,'#')<<string(10-magos[i].vida/10,'.')<<"] "<<setw(3)<<magos[i].vida<<" | Mana "<<setw(2)<<magos[i].mana<<" | "<<magos[i].estado<<'\n';
+    cout<<"\nCristais ocupados: "<<ocupados<<"/2\n\n--- Ultimos acontecimentos ---\n";
+    for(const auto& msg:historico) cout<<msg<<'\n';
+    if(!automatico && !fim && magos[0].vida>0)
+        cout<<"\n1 + alvo: bola de fogo (15 mana / 20 dano)\n2 + alvo: raio (25 mana / 35 dano)\n3: cura (10 mana) | 4: recarga | 5: atualizar | 0: sair\nExemplo: 1 2 ataca fefabiano.\nSua acao > "<<flush;
 }
 void recarregar(int i){
-    { Guarda g(combate); if(fim || !magos[i].vida) return; magos[i].estado="Aguardando cristal"; cout<<nomes[i]<<" solicita cristal.\n"; }
+    { Guarda g(combate); if(fim || !magos[i].vida) return; magos[i].estado="Aguardando cristal"; registrar(nomes[i]+" solicita cristal."); }
     // Nunca esperar pelo cristal mantendo o semaforo de combate.
     esperar(cristais);
     {
@@ -50,14 +65,14 @@ void recarregar(int i){
         if(fim || !magos[i].vida){ sem_post(&cristais); return; }
         ++ocupados; picoOcupacao=max(picoOcupacao,ocupados); assert(ocupados<=2);
         magos[i].estado="Recarregando";
-        cout<<nomes[i]<<" adquiriu cristal ("<<ocupados<<"/2).\n";
+        registrar(nomes[i]+" adquiriu cristal ("+to_string(ocupados)+"/2).");
     }
     dormir(3*pausa);
     {
         Guarda g(combate);
         if(!fim && magos[i].vida){ magos[i].mana=min(50,magos[i].mana+30); magos[i].estado="Em combate"; }
         --ocupados;
-        cout<<nomes[i]<<" liberou cristal ("<<ocupados<<"/2).\n";
+        registrar(nomes[i]+" liberou cristal ("+to_string(ocupados)+"/2).");
         sem_post(&cristais);
     }
 }
@@ -66,24 +81,25 @@ void agir(int i,int acao,int alvo){
     Guarda g(combate); // regiao critica
     if(fim || !magos[i].vida) return;
     auto& m=magos[i];
-    if(acao==3){ if(m.mana<10 || m.vida==100) return; m.mana-=10; m.vida=min(100,m.vida+20); cout<<nomes[i]<<" se curou.\n"; return; }
+    if(acao==3){ if(m.mana<10 || m.vida==100){ if(i==0) registrar("Cura indisponivel: mana insuficiente ou vida cheia."); return; } m.mana-=10; m.vida=min(100,m.vida+20); registrar(nomes[i]+" se curou."); return; }
     if(acao!=1 && acao!=2) return;
-    if(alvo<0 || alvo>=4 || alvo==i || !magos[alvo].vida) return;
+    if(alvo<0 || alvo>=4 || alvo==i || !magos[alvo].vida){ if(i==0) registrar("Alvo invalido ou eliminado."); return; }
     int custo=acao==1?15:25, dano=acao==1?20:35;
-    if(m.mana<custo){ if(i==0) cout<<"Mana insuficiente!\n"; return; }
+    if(m.mana<custo){ if(i==0) registrar("Mana insuficiente! Use 4 para recarregar."); return; }
     m.mana-=custo;
     auto& a=magos[alvo]; a.vida=max(0,a.vida-dano);
-    cout<<nomes[i]<<" atingiu "<<nomes[alvo]<<" com "<<dano<<" de dano.\n";
-    if(!a.vida){ a.estado="Eliminado"; cout<<nomes[alvo]<<" foi eliminado!\n"; }
+    registrar(nomes[i]+" atingiu "+nomes[alvo]+" com "+to_string(dano)+" de dano.");
+    if(!a.vida){ a.estado="Eliminado"; registrar(nomes[alvo]+" foi eliminado!"); }
     verificar();
 }
 void* rotina(void* arg){
     int i=*static_cast<int*>(arg);
     mt19937 rng(1234u+i+(automatico?0u:random_device{}()));
     if(automatico) recarregar(i);
+    else if(i!=0){ for(int t=0;t<INTERVALO_BOTS+i*1500 && ativo(i);t+=100) dormir(100); }
     while(ativo(i)){
         if(i==0 && !automatico){
-            { Guarda g(combate); painel(); cout<<"1/2 + alvo (ex: 2 3), 3 cura, 4 recarga, 0 sair > "<<flush; }
+            { Guarda g(combate); painel(); }
             string linha;
             while(ativo(i)){
                 pollfd p{STDIN_FILENO,POLLIN,0};
@@ -95,6 +111,8 @@ void* rotina(void* arg){
             if(!ativo(i)) break;
             int acao=-1, alvo=-1; if(sscanf(linha.c_str(),"%d %d",&acao,&alvo)<1) continue;
             if(acao==0){ Guarda g(combate); fim=true; desistiu=true; break; }
+            if(acao==5) continue;
+            if(acao<1 || acao>4){ Guarda g(combate); registrar("Comando invalido."); continue; }
             agir(i,acao,alvo-1);
             dormir(pausa/2);
         } else {
@@ -107,7 +125,8 @@ void* rotina(void* arg){
                 else { acao=(m.mana>=25 && rng()%2==0)?2:1; array<int,3> alvos{}; int n=0; for(int j=0;j<4;j++) if(j!=i && magos[j].vida) alvos[n++]=j; if(n) alvo=alvos[rng()%n]; }
             }
             agir(i,acao,alvo);
-            dormir(pausa+(rng()%(pausa+1)));
+            int espera=automatico?pausa+(rng()%(pausa+1)):INTERVALO_BOTS+(rng()%4001);
+            for(int t=0;t<espera && ativo(i);t+=automatico?10:100) dormir(automatico?10:100);
         }
     }
     return nullptr;
