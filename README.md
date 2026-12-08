@@ -27,9 +27,10 @@ Você controla nic (1). Os adversários são fefabiano (2), juam (3) e neves (4)
 | `2 3` | Raio mágico em juam: 35 de dano, 25 de mana |
 | `3` | Cura 20 de vida, custa 10 de mana |
 | `4` | Recupera 30 de mana (máximo 50), usa um cristal por 3 segundos |
+| `5` | Atualiza o painel sem gastar mana |
 | `0` | Encerra a partida enquanto o jogador está no menu |
 
-A recarga ocupa um dos dois cristais. Se ambos estiverem ocupados, o mago aguarda. Durante a espera ou recarga ele pode ser atacado. O painel mostra vida, mana, estado e ocupação dos cristais.
+Os adversários começam após aproximadamente 13–16 segundos e agem a cada 12–16 segundos após concluir a ação anterior. O painel é atualizado a cada comando (use 5 para consultar o estado atual); os eventos são armazenados em um histórico de até seis mensagens, protegido pelo semáforo binário, sem interromper a digitação. A recarga ocupa um dos dois cristais. Se ambos estiverem ocupados, o mago aguarda. Durante a espera ou recarga ele pode ser atacado. O painel mostra vida, mana, estado e ocupação dos cristais.
 
 ## Threads e semáforos
 
