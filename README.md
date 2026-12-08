@@ -19,12 +19,12 @@ Alternativa sem Make: `g++ -std=c++17 -pthread main.cpp -o magic-battle`.
 
 ## Como jogar
 
-Você controla nic (1). Os adversários são fefabiano (2), juam (3) e neves (4). Cada mago começa com 100 de vida e 50 de mana. O último vivo vence; se você morrer, a batalha continua automaticamente. Digite a ação e, quando necessário, o número do alvo, seguido de Enter.
+Antes de começar, escolha qual mago controlar: nic (1), fefabiano (2), juam (3) ou neves (4). Os outros três serão controlados pelo computador. O painel identifica seu mago com `(voce)`. Os números dos alvos permanecem os mesmos, independentemente da escolha. Cada mago começa com 100 de vida e 50 de mana. O último vivo vence; se você morrer, a batalha continua automaticamente. Digite a ação e, quando necessário, o número do alvo, seguido de Enter.
 
 | Comando | Efeito |
 |---|---|
-| `1 2` | Bola de fogo em fefabiano: 20 de dano, 15 de mana |
-| `2 3` | Raio mágico em juam: 35 de dano, 25 de mana |
+| `1 2` | Bola de fogo em fefabiano (se for adversário): 20 de dano, 15 de mana |
+| `2 3` | Raio mágico em juam (se for adversário): 35 de dano, 25 de mana |
 | `3` | Cura 20 de vida, custa 10 de mana |
 | `4` | Recupera 30 de mana (máximo 50), usa um cristal por 3 segundos |
 | `5` | Atualiza o painel sem gastar mana |
