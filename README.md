@@ -57,10 +57,3 @@ Os adversários começam após aproximadamente 12–17 segundos e agem a cada 12
 ## Teste e demonstração
 
 `make test` executa uma partida automática acelerada (`./magic-battle --demo`). Os quatro magos começam solicitando cristais e depois combatem. O programa verifica com `assert` que nunca há mais de dois cristais ocupados e que ambos são devolvidos ao final. O modo automático usa tempos reduzidos e não usa cura.
-
-## Sugestão para o vídeo
-
-1. Mostrar compilação e partida interativa; atacar, curar e recarregar.
-2. Executar `make test` e mostrar a disputa pelos cristais e o vencedor.
-3. Mostrar `executarThreads()` e `rotina()` em `src/threads.cpp`, `recarregar()` e `agir()` em `src/combate.cpp` e `Guarda` em `src/sincronizacao.cpp`.
-4. Explicar semáforo contador, semáforo binário, região crítica e encerramento com join. Dividir as falas entre todos os integrantes.
